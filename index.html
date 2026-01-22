@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SampleHub - Inventory System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;700;800&display=swap');
+        body { font-family: 'Sarabun', sans-serif; margin: 0; padding: 0; }
+        .animate-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        #root { min-height: 100vh; display: block; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        const LucideIcon = ({ name, size = 20, className = "" }) => {
+            useEffect(() => {
+                if (window.lucide) {
+                    window.lucide.createIcons();
+                }
+            }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className}></i>;
+        };
+
+        const App = () => {
+            const [view, setView] = useState('dashboard');
+            const [cart, setCart] = useState([]);
+            const [selectedUser, setSelectedUser] = useState(null);
+            const [showAddModal, setShowAddModal] = useState(false);
+
+            // สถานะข้อมูลสินค้า (Inventory State)
+            const [inventory, setInventory] = useState([
+                { id: 1, name: 'ครีมบำรุงผิวสูตรอ่อนโยน', category: 'Skincare', stock: 45, image: '🧴', color: 'bg-blue-100', price: 450 },
+                { id: 2, name: 'เซรั่มวิตามินซีเข้มข้น', category: 'Skincare', stock: 12, image: '🧪', color: 'bg-orange-100', price: 890 },
+                { id: 3, name: 'สบู่เหลวออร์แกนิค', category: 'Personal Care', stock: 30, image: '🧼', color: 'bg-green-100', price: 250 },
+                { id: 4, name: 'แชมพูสูตรเย็น', category: 'Personal Care', stock: 18, image: '🧴', color: 'bg-teal-100', price: 320 },
+                { id: 5, name: 'โลชั่นกันแดด SPF50', category: 'Skincare', stock: 5, image: '☀️', color: 'bg-yellow-100', price: 550 },
+                { id: 6, name: 'ลิปบาล์มกลิ่นสตรอว์เบอร์รี่', category: 'Cosmetics', stock: 60, image: '💄', color: 'bg-pink-100', price: 120 },
+            ]);
+
+            // ฟอร์มเพิ่มสินค้าใหม่
+            const [newItem, setNewItem] = useState({ name: '', price: '', stock: '', image: '📦' });
+
+            // ประวัติการเบิก
+            const [requests, setRequests] = useState([
+                { id: 'REQ-001', date: '2024-01-25', status: 'Approved', items: 2, requester: 'สมชาย วิบูลย์', details: [{name: 'ครีมบำรุงผิวสูตรอ่อนโยน', qty: 2, price: 450}] },
+                { id: 'REQ-002', date: '2024-01-10', status: 'Approved', items: 1, requester: 'วิภาดา รักดี', details: [{name: 'เซรั่มวิตามินซีเข้มข้น', qty: 1, price: 890}] },
+                { id: 'REQ-003', date: '2024-02-15', status: 'Approved', items: 5, requester: 'สมชาย วิบูลย์', details: [{name: 'สบู่เหลวออร์แกนิค', qty: 3, price: 250}, {name: 'แชมพูสูตรเย็น', qty: 2, price: 320}] },
+            ]);
+
+            const userSummary = requests.reduce((acc, curr) => {
+                if (curr.status !== 'Approved') return acc;
+                if (!acc[curr.requester]) {
+                    acc[curr.requester] = { name: curr.requester, totalItems: 0, totalValue: 0, count: 0, monthlyBreakdown: {} };
+                }
+                const month = curr.date.split('-')[1];
+                if (!acc[curr.requester].monthlyBreakdown[month]) acc[curr.requester].monthlyBreakdown[month] = {};
+                curr.details.forEach(item => {
+                    const itemVal = item.price * item.qty;
+                    acc[curr.requester].totalItems += item.qty;
+                    acc[curr.requester].totalValue += itemVal;
+                    if (!acc[curr.requester].monthlyBreakdown[month][item.name]) acc[curr.requester].monthlyBreakdown[month][item.name] = { qty: 0, value: 0 };
+                    acc[curr.requester].monthlyBreakdown[month][item.name].qty += item.qty;
+                    acc[curr.requester].monthlyBreakdown[month][item.name].value += itemVal;
+                });
+                acc[curr.requester].count += 1;
+                return acc;
+            }, {});
+
+            const totalValueYTD = requests.reduce((acc, curr) => acc + curr.details.reduce((s, i) => s + (i.price * i.qty), 0), 0);
+
+            // ฟังก์ชันจัดการสินค้า
+            const handleAddItem = () => {
+                if (!newItem.name || !newItem.price || !newItem.stock) return;
+                const itemToAdd = {
+                    ...newItem,
+                    id: Date.now(),
+                    price: Number(newItem.price),
+                    stock: Number(newItem.stock),
+                    color: 'bg-indigo-50',
+                    category: 'General'
+                };
+                setInventory([...inventory, itemToAdd]);
+                setNewItem({ name: '', price: '', stock: '', image: '📦' });
+                setShowAddModal(false);
+            };
+
+            const handleDeleteItem = (id) => {
+                if(window.confirm('คุณแน่ใจหรือไม่ว่าต้องการลบสินค้านี้?')) {
+                    setInventory(inventory.filter(item => item.id !== id));
+                }
+            };
+
+            const addToCart = (product) => {
+                setCart(prev => {
+                    const existing = prev.find(item => item.id === product.id);
+                    if (existing) return prev.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
+                    return [...prev, { ...product, quantity: 1 }];
+                });
+            };
+
+            const handleSubmitRequest = () => {
+                const newRequest = {
+                    id: `REQ-${String(requests.length + 1).padStart(3, '0')}`,
+                    date: new Date().toISOString().split('T')[0],
+                    status: 'Pending',
+                    items: cart.reduce((acc, curr) => acc + curr.quantity, 0),
+                    requester: 'Admin User',
+                    details: cart.map(item => ({ name: item.name, qty: item.quantity, price: item.price }))
+                };
+                setRequests([newRequest, ...requests]);
+                setCart([]);
+                setView('history');
+            };
+
+            const getMonthName = (m) => new Date(2024, parseInt(m) - 1).toLocaleString('th-TH', { month: 'long' });
+
+            return (
+                <div className="min-h-screen flex text-slate-900 bg-slate-50 overflow-x-hidden">
+                    {/* Sidebar */}
+                    <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 p-6 space-y-8 sticky top-0 h-screen">
+                        <div className="flex items-center space-x-3 px-2">
+                            <div className="bg-indigo-600 p-2 rounded-xl"><LucideIcon name="package" className="text-white" /></div>
+                            <h1 className="font-bold text-xl text-indigo-900">SampleHub</h1>
+                        </div>
+                        <nav className="space-y-1">
+                            <button onClick={() => setView('dashboard')} className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${view === 'dashboard' ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-500 hover:bg-slate-50'}`}><LucideIcon name="layout-dashboard" /><span>แดชบอร์ด</span></button>
+                            <button onClick={() => setView('inventory')} className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${view === 'inventory' ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-500 hover:bg-slate-50'}`}><LucideIcon name="box" /><span>คลังสินค้า</span></button>
+                            <button onClick={() => setView('report')} className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${view === 'report' ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-500 hover:bg-slate-50'}`}><LucideIcon name="users" /><span>รายงานรายบุคคล</span></button>
+                            <button onClick={() => setView('history')} className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${view === 'history' ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-500 hover:bg-slate-50'}`}><LucideIcon name="history" /><span>ประวัติการเบิก</span></button>
+                        </nav>
+                    </aside>
+
+                    <main className="flex-1 flex flex-col min-w-0">
+                        <header className="bg-white/80 backdrop-blur-md border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+                            <h2 className="text-lg font-black text-slate-800 uppercase">
+                                {view === 'dashboard' ? 'ภาพรวม' : view === 'inventory' ? 'คลังสินค้า' : view === 'report' ? 'วิเคราะห์ข้อมูล' : 'ประวัติการเบิก'}
+                            </h2>
+                            <div className="flex items-center gap-3">
+                                {view === 'inventory' && (
+                                    <button onClick={() => setShowAddModal(true)} className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-indigo-700 transition-all">
+                                        <LucideIcon name="plus" size={16} /> <span>เพิ่มสินค้า</span>
+                                    </button>
+                                )}
+                                <button onClick={() => setView('cart')} className="relative p-2.5 bg-slate-100 rounded-xl hover:bg-indigo-100 transition-all">
+                                    <LucideIcon name="shopping-cart" />
+                                    {cart.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full border-2 border-white font-bold">{cart.length}</span>}
+                                </button>
+                            </div>
+                        </header>
+
+                        <div className="p-6">
+                            {view === 'dashboard' && (
+                                <div className="space-y-6 animate-in">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="bg-white p-6 rounded-3xl border border-slate-200 flex items-center space-x-4 shadow-sm">
+                                            <div className="bg-indigo-100 text-indigo-600 p-4 rounded-2xl"><LucideIcon name="trending-up" size={24} /></div>
+                                            <div><p className="text-slate-400 font-bold text-[10px] uppercase">มูลค่ารวมสะสม (YTD)</p><p className="text-2xl font-black">฿{totalValueYTD.toLocaleString()}</p></div>
+                                        </div>
+                                        <div className="bg-white p-6 rounded-3xl border border-slate-200 flex items-center space-x-4 shadow-sm">
+                                            <div className="bg-rose-100 text-rose-600 p-4 rounded-2xl"><LucideIcon name="users" size={24} /></div>
+                                            <div><p className="text-slate-400 font-bold text-[10px] uppercase">จำนวนผู้แทนที่เบิก</p><p className="text-2xl font-black">{Object.keys(userSummary).length} คน</p></div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-white p-10 rounded-[40px] border border-slate-200 text-center shadow-sm">
+                                        <h3 className="text-slate-400 font-bold mb-2 uppercase tracking-widest text-xs">SampleHub Overview</h3>
+                                        <p className="text-slate-600 font-bold">ระบบพร้อมใช้งานสำหรับบริหารจัดการสินค้าตัวอย่าง</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {view === 'inventory' && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-in">
+                                    {inventory.map(item => (
+                                        <div key={item.id} className="bg-white rounded-[32px] border border-slate-200 overflow-hidden shadow-sm group relative">
+                                            {/* Delete Button */}
+                                            <button 
+                                                onClick={() => handleDeleteItem(item.id)}
+                                                className="absolute top-4 right-4 p-2 bg-white/80 backdrop-blur shadow-sm rounded-full text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-rose-50"
+                                            >
+                                                <LucideIcon name="trash-2" size={16} />
+                                            </button>
+
+                                            <div className={`${item.color || 'bg-slate-50'} h-40 flex items-center justify-center text-6xl transition-transform group-hover:scale-110`}>{item.image}</div>
+                                            <div className="p-6">
+                                                <h3 className="font-bold text-slate-800 text-sm h-10 line-clamp-2">{item.name}</h3>
+                                                <p className="text-indigo-600 font-black mt-1">฿{item.price.toLocaleString()}</p>
+                                                <div className="flex justify-between items-center mt-6">
+                                                    <span className="font-black text-slate-700">{item.stock} <span className="text-[10px] text-slate-400 uppercase font-bold">คงเหลือ</span></span>
+                                                    <button onClick={() => addToCart(item)} className="bg-slate-900 text-white p-3 rounded-2xl active:scale-95 hover:bg-indigo-600 transition-all shadow-lg shadow-slate-200"><LucideIcon name="plus" /></button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {view === 'report' && (
+                                <div className="bg-white rounded-[32px] border border-slate-200 overflow-hidden shadow-sm animate-in">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead className="bg-slate-50 border-b border-slate-100">
+                                            <tr>
+                                                <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">ชื่อผู้แทน</th>
+                                                <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">ชิ้นรวม</th>
+                                                <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">มูลค่ารวม</th>
+                                                <th className="px-6 py-4"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {Object.values(userSummary).map((user, i) => (
+                                                <tr key={i} className="hover:bg-slate-50 transition-colors">
+                                                    <td className="px-6 py-4 font-bold text-slate-700">{user.name}</td>
+                                                    <td className="px-6 py-4 text-center">{user.totalItems}</td>
+                                                    <td className="px-6 py-4 text-right font-black text-indigo-600">฿{user.totalValue.toLocaleString()}</td>
+                                                    <td className="px-6 py-4 text-right">
+                                                        <button onClick={() => setSelectedUser(user)} className="text-indigo-600 bg-indigo-50 p-2 rounded-lg hover:bg-indigo-100 transition-all"><LucideIcon name="arrow-up-right" size={16}/></button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+
+                            {view === 'history' && (
+                                <div className="max-w-3xl mx-auto space-y-4 animate-in">
+                                    {requests.map(req => (
+                                        <div key={req.id} className="bg-white p-5 rounded-3xl border border-slate-200 flex justify-between items-center shadow-sm">
+                                            <div className="flex items-center gap-4">
+                                                <div className={`p-3 rounded-2xl ${req.status === 'Approved' ? 'bg-green-100 text-green-600' : 'bg-yellow-100 text-yellow-600'}`}>
+                                                    <LucideIcon name={req.status === 'Approved' ? "check-circle" : "clock"} />
+                                                </div>
+                                                <div>
+                                                    <p className="font-bold text-slate-800 text-sm tracking-tight">{req.id} - {req.requester}</p>
+                                                    <p className="text-[10px] text-slate-400 font-bold uppercase">{req.date}</p>
+                                                </div>
+                                            </div>
+                                            <span className="font-black text-lg text-slate-700">฿{req.details.reduce((s,i)=>s+(i.price*i.qty),0).toLocaleString()}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {view === 'cart' && (
+                                <div className="max-w-md mx-auto space-y-6 animate-in">
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-2xl font-black text-slate-800">ตะกร้าเบิก</h3>
+                                        <button onClick={() => setView('inventory')} className="text-indigo-600 font-bold text-sm">กลับไปเลือกเพิ่ม</button>
+                                    </div>
+                                    {cart.length === 0 ? (
+                                        <div className="text-center py-20 bg-white rounded-[40px] border-2 border-dashed border-slate-200 text-slate-400 font-bold italic">ตะกร้าว่างเปล่า</div>
+                                    ) : (
+                                        <>
+                                            <div className="space-y-3">
+                                                {cart.map(item => (
+                                                    <div key={item.id} className="bg-white p-4 rounded-3xl border border-slate-200 flex items-center gap-4 shadow-sm">
+                                                        <div className={`${item.color} w-16 h-16 rounded-2xl flex items-center justify-center text-3xl`}>{item.image}</div>
+                                                        <div className="flex-1">
+                                                            <p className="font-bold text-sm text-slate-700">{item.name}</p>
+                                                            <p className="text-[10px] text-slate-400 font-bold">฿{item.price.toLocaleString()}</p>
+                                                        </div>
+                                                        <div className="font-black text-indigo-600">x{item.quantity}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <button onClick={handleSubmitRequest} className="w-full bg-indigo-600 text-white py-5 rounded-[24px] font-black shadow-xl shadow-indigo-100 hover:bg-indigo-700 active:scale-95 transition-all">ยืนยันการเบิก</button>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </main>
+
+                    {/* Add Item Modal */}
+                    {showAddModal && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in">
+                            <div className="bg-white w-full max-w-md rounded-[40px] shadow-2xl overflow-hidden p-8 space-y-6">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-xl font-black">เพิ่มสินค้าใหม่</h3>
+                                    <button onClick={() => setShowAddModal(false)} className="p-2 bg-slate-50 rounded-xl"><LucideIcon name="x" /></button>
+                                </div>
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">ชื่อสินค้า</label>
+                                        <input 
+                                            type="text" 
+                                            className="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 focus:ring-2 focus:ring-indigo-500 transition-all font-bold text-sm"
+                                            placeholder="เช่น เซรั่มขมิ้นชัน"
+                                            value={newItem.name}
+                                            onChange={(e) => setNewItem({...newItem, name: e.target.value})}
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">ราคา (บาท)</label>
+                                            <input 
+                                                type="number" 
+                                                className="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 focus:ring-2 focus:ring-indigo-500 transition-all font-bold text-sm"
+                                                value={newItem.price}
+                                                onChange={(e) => setNewItem({...newItem, price: e.target.value})}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">สต็อกเบื้องต้น</label>
+                                            <input 
+                                                type="number" 
+                                                className="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 focus:ring-2 focus:ring-indigo-500 transition-all font-bold text-sm"
+                                                value={newItem.stock}
+                                                onChange={(e) => setNewItem({...newItem, stock: e.target.value})}
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">อิโมจิรูปภาพ (เลือก 1 ตัว)</label>
+                                        <input 
+                                            type="text" 
+                                            className="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 focus:ring-2 focus:ring-indigo-500 transition-all text-2xl text-center"
+                                            value={newItem.image}
+                                            onChange={(e) => setNewItem({...newItem, image: e.target.value})}
+                                        />
+                                    </div>
+                                </div>
+                                <button 
+                                    onClick={handleAddItem}
+                                    className="w-full bg-slate-900 text-white py-5 rounded-3xl font-black shadow-xl hover:bg-slate-800 transition-all"
+                                >
+                                    เพิ่มเข้าคลังสินค้า
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Report Modal */}
+                    {selectedUser && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+                            <div className="bg-white w-full max-w-2xl rounded-[40px] shadow-2xl overflow-hidden animate-in flex flex-col max-h-[85vh]">
+                                <div className="p-8 border-b border-slate-100 flex justify-between items-center">
+                                    <div>
+                                        <h3 className="text-xl font-black">{selectedUser.name}</h3>
+                                        <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">Analytics Report</p>
+                                    </div>
+                                    <button onClick={() => setSelectedUser(null)} className="p-2 bg-slate-50 rounded-xl hover:bg-slate-100"><LucideIcon name="x" /></button>
+                                </div>
+                                <div className="p-8 overflow-y-auto bg-slate-50 flex-1 space-y-4">
+                                    {Object.entries(selectedUser.monthlyBreakdown).map(([m, items]) => (
+                                        <div key={m} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                                            <h4 className="font-black text-indigo-600 uppercase text-[10px] tracking-widest mb-4 border-b border-indigo-50 pb-2">{getMonthName(m)}</h4>
+                                            {Object.entries(items).map(([name, data], idx) => (
+                                                <div key={idx} className="flex justify-between text-sm py-2">
+                                                    <span className="text-slate-600 font-bold">{name} <span className="text-slate-400 ml-1">x{data.qty}</span></span>
+                                                    <span className="font-black text-slate-900">฿{data.value.toLocaleString()}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="p-8 bg-white border-t border-slate-100 flex justify-between items-center">
+                                    <span className="text-3xl font-black text-indigo-600 tracking-tighter">฿{selectedUser.totalValue.toLocaleString()}</span>
+                                    <button onClick={() => setSelectedUser(null)} className="bg-slate-900 text-white px-8 py-4 rounded-2xl font-black shadow-lg hover:bg-slate-800 transition-all">ปิดหน้าต่าง</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
